@@ -919,6 +919,14 @@
               <button id="genExistingQrBtn" class="btn btn-soft" type="button">Show QR</button>
             </div>
           </div>
+                    <div style="border-top:1px solid var(--border);padding-top:10px;">
+            <label class="field-label" for="devDeleteInput">Delete Room or Node (removes node &amp; all connected edges)</label>
+            <div class="row">
+              <input id="devDeleteInput" class="input" type="text" placeholder="Type Room Name or Node ID (e.g. Central Library or N_LIB)" />
+              <button id="deleteNodeBtn" class="btn btn-sm" type="button" style="background:var(--danger-soft);color:var(--danger);border-color:#fecaca;">Delete</button>
+            </div>
+                    </div>
+          
 
           <div id="qrPreviewCard" class="qr-preview-card hidden">
             <div class="qr-canvas-wrap">
@@ -1093,6 +1101,8 @@
         addRoomQrBtn: document.getElementById("addRoomQrBtn"),
         devExistingQrSelect: document.getElementById("devExistingQrSelect"),
         genExistingQrBtn: document.getElementById("genExistingQrBtn"),
+        devDeleteInput: document.getElementById("devDeleteInput"),
+        deleteNodeBtn: document.getElementById("deleteNodeBtn"),
         qrPreviewCard: document.getElementById("qrPreviewCard"),
         qrCanvas: document.getElementById("qrCanvas"),
         qrPreviewTitle: document.getElementById("qrPreviewTitle"),
@@ -1955,6 +1965,47 @@
         showQrPreview(name + " (" + nodeId + ")", qr);
         showToast("Added " + name + " and generated QR code!");
       }
+            function deleteNodeByNameOrId() {
+        var query = (el.devDeleteInput.value || "").trim().toLowerCase();
+        if (!query && el.devExistingQrSelect.value) {
+          query = el.devExistingQrSelect.value.toLowerCase();
+        }
+        if (!query) {
+          showToast("Type a Room Name or Node ID to delete.");
+          return;
+        }
+
+        var target = state.graph.nodes.find(function (n) {
+          return String(n.id || "").toLowerCase() === query ||
+                 String(n.name || "").toLowerCase() === query;
+        });
+
+        if (!target) {
+          showToast("No room or node found matching: " + query);
+          return;
+        }
+
+        var delId = target.id;
+        var beforeEdges = state.graph.edges.length;
+        state.graph.nodes = state.graph.nodes.filter(function (n) { return n.id !== delId; });
+        state.graph.edges = state.graph.edges.filter(function (e) { return e.from !== delId && e.to !== delId; });
+        var removedEdges = beforeEdges - state.graph.edges.length;
+
+        if (state.currentNodeId === delId) state.currentNodeId = null;
+        if (state.destinationNodeId === delId) state.destinationNodeId = null;
+        if (state.route && Array.isArray(state.route.pathIds) && state.route.pathIds.indexOf(delId) !== -1) {
+          state.route = null;
+        }
+
+        el.devDeleteInput.value = "";
+        el.qrPreviewCard.classList.add("hidden");
+        safeWriteStorage(STORAGE_GRAPH_KEY, state.graph);
+        el.devJsonArea.value = JSON.stringify(state.graph, null, 2);
+        populateDevNodeSelects();
+        renderAll();
+        showToast("Deleted '" + target.name + "' and " + removedEdges + " connected edge(s).");
+            }
+      
 
       function openDevModal() {
         el.devPinInput.value = "";
@@ -2094,6 +2145,7 @@
       el.devTabQrBtn.addEventListener("click", function () { switchDevTab("qr"); });
       el.devTabJsonBtn.addEventListener("click", function () { switchDevTab("json"); });
       el.addRoomQrBtn.addEventListener("click", addRoomAndGenerateQr);
+      el.deleteNodeBtn.addEventListener("click", deleteNodeByNameOrId);
       el.genExistingQrBtn.addEventListener("click", function () {
         var node = getNodeById(el.devExistingQrSelect.value);
         if (!node) {
